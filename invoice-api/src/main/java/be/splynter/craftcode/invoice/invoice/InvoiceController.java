@@ -2,6 +2,7 @@ package be.splynter.craftcode.invoice.invoice;
 
 import be.splynter.craftcode.invoice.security.CurrentUser;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
+@PreAuthorize("hasRole('EMPLOYEE')")
 @RequestMapping("/api/invoices")
 public class InvoiceController {
 
@@ -29,15 +31,15 @@ public class InvoiceController {
 		this.currentUser = currentUser;
 	}
 
-	/** The overview in the Angular app: only the invoices of my own organisation. */
-	@GetMapping
+    /** The overview in the Angular app: only the invoices of my own organisation. */
+    @GetMapping
 	public List<Invoice> list() {
-		return invoices.findByOrgIdOrderByNumber(currentUser.org());
+		return invoices.findByOrgIdAndCreatedByOrderByNumber(currentUser.org(), currentUser.username());
 	}
 
 	@GetMapping("/{id}")
 	public Invoice get(@PathVariable Long id) {
-		return invoices.findById(id)
+		return invoices.findByIdAndOrgIdAndCreatedBy(id, currentUser.org(), currentUser.username())
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 	}
 
@@ -53,11 +55,14 @@ public class InvoiceController {
 
 	@PutMapping("/{id}")
 	public Invoice update(@PathVariable Long id, @RequestBody Invoice invoice) {
-		if (!invoices.existsById(id)) {
-			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-		}
-		invoice.setId(id);
-		return invoices.save(invoice);
+		Invoice existing = get(id);
+		existing.setNumber(invoice.getNumber());
+		existing.setCustomerName(invoice.getCustomerName());
+		existing.setCustomerEmail(invoice.getCustomerEmail());
+		existing.setAmount(invoice.getAmount());
+		existing.setDueDate(invoice.getDueDate());
+		existing.setNotes(invoice.getNotes());
+		return invoices.save(existing);
 	}
 
 	@PostMapping("/{id}/send")
